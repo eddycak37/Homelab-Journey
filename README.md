@@ -1,80 +1,268 @@
-# The Homelab Journey
-In this part of the project, I will be explaining everything in details about my homelab
+# Homelab Journey
+
+An evolving, hands-on learning project about self-hosting, virtualization, Linux, networking, storage, and the services I use at home. This repository is the overview and historical record; the **[Docker Media Server repository](https://github.com/eddycak37/Docker-Media-Server)** is the detailed technical guide for the current Docker environment.
+
+[![Proxmox VE](https://img.shields.io/badge/virtualization-Proxmox%20VE-E57000)](https://www.proxmox.com/en/proxmox-virtual-environment/overview)
+[![Docker](https://img.shields.io/badge/containers-Docker-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/)
+[![Status](https://img.shields.io/badge/project-ongoing-brightgreen)](#looking-ahead)
 
 ## Table of contents
-- Introduction
-- Hardware
-- Components
 
+- [My homelab journey](#my-homelab-journey)
+- [Generation One: HP ProDesk 600 G3 SFF](#generation-one-hp-prodesk-600-g3-sff)
+- [Generation Two: Lenovo ThinkPad T480](#generation-two-lenovo-thinkpad-t480)
+- [Proxmox VE and guest systems](#proxmox-ve-and-guest-systems)
+- [Current network architecture](#current-network-architecture)
+- [Docker infrastructure overview](#docker-infrastructure-overview)
+- [Docker Media Server: detailed documentation](#docker-media-server-detailed-documentation)
+- [Current Docker applications](#current-docker-applications)
+- [Intel Quick Sync and hardware acceleration](#intel-quick-sync-and-hardware-acceleration)
+- [Remote access and security](#remote-access-and-security)
+- [Current, historical, retired, and planned services](#current-historical-retired-and-planned-services)
+- [Project repositories and learning resources](#project-repositories-and-learning-resources)
+- [Looking ahead](#looking-ahead)
 
-## Introduction
-To begin with, back in July 2025, I wanted to start working on a homelab using a used computer that I bought on Facebook Marketplace. I was planning to add a network add blocker, a self-hosting media softwares, a NAS and other things. 
+## My homelab journey
 
-Computer used: HP Prodesk 600 G3 SFF
-- CPU: i5 something
-- RAM: 32 Gb DDR4-2400 (I upgraded them)
-- Storage: ADATA SSD SU650 240Gb
-- Additional storage:
-    - Seagate Barracuda SSD Q5 2TB
-    - Crucial P310 SSD 1TB
-    - Seagate Backup Plus Slim 2TB
-    - Western Digital Black SN770 2TB
-    - Western Digital Black SN850X 4TB
+I started building my homelab around **July 2025**, using second-hand hardware. I wanted to block unwanted ads across my network, host a personal media server, create a NAS and shared file space, and have a place to try self-hosted applications. More than anything, I wanted a practical way to learn server administration.
 
-Here's the tree of my homelab at that time:
-- Proxmox VE
-    - Adguard Home
-    - Nginx Proxy Manager
-    - Cloudflared
-    - Jellyfin
-    - TrueNas
-        - Arr Suites
-        - Immich
-        - QBittorrent
-    - Tailscale
-     
-I won't lie, I was actually testing and trying different stuffs without knowing what I was doing. 
+The project has changed as I experimented, ran into real-world limitations, and learned how the pieces fit together. I began with a larger desktop and several separate services. Today, I use a smaller laptop as a Proxmox host and consolidate applications in a Docker LXC. This is a personal learning environment, not a commercial or enterprise deployment.
 
-My Adguard had too much Upstream DNS servers and it wasn't properly setup. 
+## Generation One: HP ProDesk 600 G3 SFF
 
-For Nginx and Clouflared, I barely knew what to, but my goal was to access my homelab remotely. After trying and searching for configurations, I came accross Tailscale. It was a lifesaver, but I believe it was still not properly configurated.
+My first setup was built around a used **HP ProDesk 600 G3 SFF**. This is a historical configuration, not the current host.
 
-For my media streaming service, Jellyfin wasn't efficient. In my opinion, I should've just put it in TrueNas just like the Arr Suites in it. When it comes to TrueNas, if you look at my additional storage, I was using SSDs that I had before. A proper HDD setup in Raid would've been better because my Raid setup was quite special and I believe it was shortening my SSDs lifespan. It was storage in the SSDs pool with two USB sticks for cache and logs. 
+| Component | Historical specification |
+|---|---|
+| Computer | HP ProDesk 600 G3 SFF |
+| Processor | Intel Core i5; exact model not recorded |
+| Memory | 32 GB DDR4-2400 |
+| Primary SSD | ADATA SU650, 240 GB |
 
-The Arr Suites that I used was: Radarr, Sonarr, Configarr, Prowlarr and Bazarr. I had a lot of difficulties setting them together and get them to use my TrueNas storage. 
+Other storage devices in the first-generation homelab's history:
 
-When it comes to other tools/softwares for downloads, I went with: Nzbgeek, QBittorrent and OpenSubtitles. 
+- Seagate Barracuda Q5 SSD, 2 TB
+- Crucial P310 SSD, 1 TB
+- Seagate Backup Plus Slim, 2 TB
+- WD Black SN770, 2 TB
+- WD Black SN850X, 4 TB
 
-Finally, to manage my photos and backing them up from all my devices, I used Immich. It was probably the most easiest one to setup in TrueNas. 
+These are historical devices and **are not a description of storage installed in my ThinkPad T480**.
 
-### To keep it short:
+### The original software environment
 
-- Network related
-   - Adguard Home
-   - Nginx Proxy Manager
-   - Cloudflared
-   - Tailscale
-   - Dynu
-- Media streaming
-   - Arr suites
-   - Jellyfin
-- Storage
-   - TrueNas
-   - Immich
+Proxmox VE provided the virtualization platform. The services I explored included:
 
-With all said, I was sceptical about how much the server was taking on my electricity bill. Having a full computer running 24/7 was maybe too much for Hydro-Québec and my wallet wouldn't be so happy about it. So I just dismantled everything. 
+| Area | Historical components and roles |
+|---|---|
+| DNS and network access | AdGuard Home filtered DNS; Nginx Proxy Manager provided reverse-proxy routing; Cloudflared was part of my tunnel experiments; Tailscale was my attempt at private remote access. Dynu also appeared in my early network-tool inventory. |
+| Storage and photos | TrueNAS provided NAS and storage-pool features. Immich organized and backed up photos and videos. |
+| Media management and playback | Jellyfin provided media playback. Radarr, Sonarr, Prowlarr, Bazarr, and Configarr were part of the media-management experiments. |
+| Downloads and subtitles | qBittorrent handled BitTorrent downloads; NZBGeek was an indexer; OpenSubtitles provided subtitle discovery. |
 
-However, after some time, I came to realize I still wanted a homelab server, but I didn't wished for it to be too demanding. 
+### What I learned from the first generation
 
-That's when I thought of using my ThinkPad. At first, I only thought of putting Adguard on it, but it came to me that I needed something like Dropbox or Google Drive. You see, I didn't wanted to pay for a subscription to have more storage, but having your files easily shareable between all your devices was something I really wanted. 
+- **DNS takes careful configuration.** I initially configured too many upstream DNS servers in AdGuard Home and had to learn how DNS queries are forwarded and troubleshot.
+- **Remote access has several distinct parts.** I was learning the difference between a reverse proxy, a Cloudflare Tunnel, and a private mesh VPN. Nginx Proxy Manager, Cloudflared, and Tailscale each solve different connectivity problems; getting them to work together requires understanding the network path and access model. My early configuration was experimental, and I was still learning.
+- **Storage integration crosses system boundaries.** Getting applications in separate environments to use TrueNAS storage involved mounts, paths, and permissions. That taught me to plan how storage is exposed to each service.
+- **Pools and media affect storage decisions.** I used SSDs in a pool with two USB sticks for cache and logs. I learned to think about pool design, SSD endurance, and how storage gets allocated rather than assuming any collection of disks is an ideal NAS.
+- **Media automation is a system, not a single app.** I had to connect download clients, indexers, media managers, subtitles, and library paths. That made consistent paths and clear service responsibilities much more important.
+- **Power and scale matter at home.** I considered the cost of running a full desktop around the clock. That pushed me to dismantle the original server and look for a smaller, simpler platform.
 
-## Components
+These were useful learning experiences, not wasted effort. They helped me choose what to simplify and what to explore next.
 
-So for my new server, here are all the stuff that I put:
-- Proxmox Virtual Environment -> Repository [Proxmox VE](https://github.com/eddycak37/Proxmox-VE)
-- Adguard Home -> Repository [AdguardHome](https://github.com/eddycak37/AdguardHome)
-- Tailscale -> Repository [Tailscale](https://github.com/eddycak37/Tailscale)
-- Nextcloud -> Repository [Nextcloud](https://github.com/eddycak37/Nextcloud)
-- Mealie -> Repository [Mealie](https://github.com/eddycak37/Mealie) 
- 
-<h1 align="center"> Now, I invite you to follow the links to my repositories for the rest of my journey</h1>
+## Generation Two: Lenovo ThinkPad T480
+
+The **Lenovo ThinkPad T480 is my current physical homelab host**. Reusing available hardware gives me a smaller footprint and a lower-power platform, while still letting me learn Proxmox VE, Linux, Docker, and service management.
+
+| Component | Current specification |
+|---|---|
+| Device | Lenovo ThinkPad T480 |
+| CPU | Intel Core i5-8350U |
+| Graphics | Intel UHD Graphics 620 |
+| Memory | 16 GB DDR4-2400 |
+| Physical storage | One 2 TB NVMe SSD |
+
+**Storage clarification:** a filesystem or partition view that showed approximately 95.94 GB describes an allocation at that layer, not the physical SSD capacity. The machine has one physical 2 TB NVMe SSD. The additional drives listed under Generation One do not describe the ThinkPad.
+
+Moving to the T480 let me simplify the hardware and consolidate services through virtualization, without giving up the ability to experiment.
+
+## Proxmox VE and guest systems
+
+[Proxmox VE](https://www.proxmox.com/en/proxmox-virtual-environment/overview) is the hypervisor on the ThinkPad. A hypervisor allocates a physical machine's CPU, memory, storage, and devices to isolated guest systems, so different responsibilities can run separately on one host.
+
+Proxmox supports both **virtual machines (VMs)** and **Linux containers (LXCs)**. A VM runs its own operating-system kernel in virtualized hardware. An LXC isolates Linux processes while sharing the host's Linux kernel, so it is generally lighter than a VM. I use separate guests to keep services with different roles and resource needs apart.
+
+| Guest | ID | Purpose | Configuration |
+|---|---:|---|---|
+| AdGuard Home | 100 | Network-wide DNS filtering | 2 CPUs, 1.75 GB RAM, 512 MB swap, 5.82 GB boot disk |
+| Docker | 101 | Host for containerized applications | Debian 13 LXC, 6 CPUs, 8 GB RAM, 512 MB swap, 50 GB root disk |
+| LinkStack | 102 | Personal link page | Guest exists; resource details are not confirmed |
+
+The Debian 13 LXC is the Docker host. Docker Engine runs application containers there, and Docker Compose describes and manages groups of related containers. LinkStack is a separate supporting guest.
+
+## Current network architecture
+
+The current arrangement separates virtualization, DNS filtering, container hosting, and remote access. Tailscale provides private connectivity for authorized devices; AdGuard Home handles DNS filtering. Private addresses, MagicDNS names, and internal endpoints are intentionally omitted from this public overview.
+
+```mermaid
+flowchart TD
+  Devices[Authorized devices]
+  Tailnet[Tailscale private remote access]
+  Proxmox[Proxmox VE on ThinkPad T480]
+  AdGuard[AdGuard Home<br/>Guest 100]
+  DockerLXC[Debian 13 Docker LXC<br/>Guest 101]
+  LinkStack[LinkStack<br/>Guest 102]
+  Engine[Docker Engine]
+  Compose[Docker Compose]
+  Apps[Media, photo, and file services]
+
+  Devices -->|DNS queries| AdGuard
+  Devices --> Tailnet
+  Tailnet -. private access .-> AdGuard
+  Tailnet -. private access .-> DockerLXC
+  Tailnet -. private access .-> LinkStack
+  Proxmox --> AdGuard
+  Proxmox --> DockerLXC
+  Proxmox --> LinkStack
+  DockerLXC --> Engine --> Compose --> Apps
+```
+
+The diagram shows roles and relationships rather than a full network map. It does not imply that every service is exposed publicly or that every possible integration is enabled.
+
+## Docker infrastructure overview
+
+Docker is the foundation of my self-hosted application environment:
+
+- **Docker Engine** runs applications as containers, isolating their processes and dependencies from one another.
+- **Docker Compose** describes related containers and their settings together, making the application stack easier to manage.
+- **Persistent configuration and storage** keep application state and files outside a replaceable container.
+- **Application networking** lets related containers communicate without publishing every service to the public internet.
+- The Docker host is the **Debian 13 LXC (guest 101)** inside Proxmox; the LXC root disk and shared media storage are distinct resources.
+
+The documented directory layout is:
+
+```text
+/opt/docker/
+├── compose/
+│   └── media/
+└── config/
+
+/data/media/
+├── backups/
+├── downloads/
+│   ├── movies/
+│   ├── tv/
+│   └── music/
+├── library/
+│   ├── movies/
+│   ├── tv/
+│   └── music/
+├── Immich/
+└── Media/
+    └── Photos/
+```
+
+| Location | Purpose |
+|---|---|
+| `/opt/docker/compose/media/` | Compose definitions for the media project |
+| `/opt/docker/config/` | Persistent application settings, databases, and state |
+| `/data/media/downloads/` | Download workspace, organized by media type |
+| `/data/media/library/` | Organized movie, television, and music libraries |
+| `/data/media/Immich/` | Immich-related photo and video storage |
+| `/data/media/Media/Photos/` | Photo library storage |
+| `/data/media/backups/` | Backup and recovery files |
+
+The Linux `media` account uses **UID/GID 1000**. Consistent user and group IDs help services create and access files with predictable ownership across mounted directories. The detailed repository documents the specific permissions and container mappings; this overview does not include private environment files or credentials.
+
+## Docker Media Server: detailed documentation
+
+The separate **[Docker Media Server repository](https://github.com/eddycak37/Docker-Media-Server)** is the technical reference for the current Docker media and file-sharing environment. It documents installation, application configuration, maintenance, troubleshooting, backups, and recovery. Use it for implementation details rather than duplicating those guides here.
+
+- [Docker Media Server - Main README](https://github.com/eddycak37/Docker-Media-Server)
+- [Architecture](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/architecture.md)
+- [Docker Installation](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/docker-installation.md)
+- [LXC Configuration](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/lxc-configuration.md)
+- [Compose Management](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/compose-management.md)
+- [Storage and Permissions](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/storage-and-permissions.md)
+- [Networking and Tailscale](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/networking-and-tailscale.md)
+- [Hardware Acceleration](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/hardware-acceleration.md)
+- [Backup and Recovery](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/backup-and-recovery.md)
+- [Maintenance](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/maintenance.md)
+- [Troubleshooting](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/troubleshooting.md)
+
+## Current Docker applications
+
+These applications are documented as part of the current Docker environment. Their detailed settings and individual guides live in the Docker Media Server repository.
+
+| Function | Applications |
+|---|---|
+| Media playback | **Jellyfin** streams and organizes the media library; **Navidrome** provides self-hosted music streaming. |
+| Requests and media management | **Seerr** provides a request interface; **Radarr** manages movies; **Sonarr** manages television; **Lidarr** manages music; **Bazarr** assists with subtitles. |
+| Indexers and downloads | **Prowlarr** manages indexer configuration and synchronization; **qBittorrent** and **SABnzbd** handle downloads; **FlareSolverr** handles challenges for compatible indexer requests. |
+| Photos and file access | **Immich** manages personal photos and videos; **Copyparty** provides web-based file access and sharing; **MusicGrabber** supports a music acquisition and management workflow. |
+
+The documented workflow connects the components: Seerr forwards requests to compatible media managers; Prowlarr supplies indexer configuration; download clients retrieve requested items; Radarr, Sonarr, and Lidarr organize media; Jellyfin and Navidrome provide playback; and Bazarr assists with subtitles. Immich and Copyparty serve photo and general file-access needs. This describes the documented roles, not a guarantee that every optional integration is active or fully tested.
+
+## Intel Quick Sync and hardware acceleration
+
+The Intel UHD Graphics 620 in the T480 supports **Intel Quick Sync Video (QSV)** and hardware-assisted transcoding for supported formats. Jellyfin can use QSV or VAAPI to offload compatible video processing from the CPU.
+
+On Linux, GPU access is provided through `/dev/dri` device nodes. Docker must pass the required device access to Jellyfin, and the container process needs the appropriate group permissions. When a supported video is transcoded, the GPU can handle supported encoding or processing; software transcoding uses the CPU instead. Direct play does not exercise a transcoder.
+
+In my setup, **H.264 QSV encoding and VAAPI/QSV processing have been verified**. The UHD 620 does **not** provide AV1 hardware decoding or encoding. I am not claiming that HDR tone mapping has been fully tested. See the [Hardware Acceleration guide](https://github.com/eddycak37/Docker-Media-Server/blob/main/docs/hardware-acceleration.md) for the actual device and permission setup.
+
+## Remote access and security
+
+I use **Tailscale** for private remote access between authorized devices and homelab services. It creates private connectivity for those devices; that is different from publishing a service for anyone on the public internet. For a personal homelab, avoiding unnecessary direct exposure of administrative and application interfaces reduces risk.
+
+Good practices I aim to follow as the environment evolves:
+
+- Use strong, unique passwords and enable application authentication.
+- Keep the host, containers, and applications updated.
+- Keep API keys, passwords, tokens, and `.env` files out of public repositories.
+- Restrict administrative interfaces to trusted networks and authorized users.
+- Back up important configuration and data, and test recovery rather than relying on unverified backups.
+
+These are recommendations, not a claim that every measure has already been implemented. This public repository intentionally omits LAN and Tailscale addresses, private MagicDNS names, account identifiers, credentials, API keys, tokens, and unnecessary network configuration.
+
+## Current, historical, retired, and planned services
+
+| Component | Status | Context |
+|---|---|---|
+| Proxmox VE | Current | Virtualization platform on the ThinkPad T480 |
+| AdGuard Home | Current | Network-wide DNS filtering |
+| Docker Media Server | Current | Docker media and file services in the Debian 13 LXC |
+| Tailscale | Current | Private remote access |
+| LinkStack | Current | Separate supporting guest |
+| Nextcloud | Retired | Earlier personal cloud and file-sync project; replaced by Copyparty for current file access |
+| TrueNAS | Historical | Used during the HP ProDesk generation |
+| Mealie | Previously installed and removed; planned | I plan to deploy it through Docker |
+
+Other plans include improving service automation, strengthening backup and recovery procedures, exploring additional self-hosted applications, and considering dedicated mini-PC hardware in the future. These are plans, not completed changes.
+
+## Project repositories and learning resources
+
+These repositories provide the next level of detail for each part of the journey:
+
+| Repository | Purpose |
+|---|---|
+| [Homelab Journey](https://github.com/eddycak37/Homelab-Journey) | This overview, the history, and the learning journey. |
+| [Proxmox VE](https://github.com/eddycak37/Proxmox-VE) | My Proxmox installation and configuration notes. |
+| [AdGuard Home](https://github.com/eddycak37/Adguard-Home) | My DNS filtering installation and configuration notes. |
+| [Tailscale](https://github.com/eddycak37/Tailscale) | My private remote-access setup and learning notes. |
+| [Docker Media Server](https://github.com/eddycak37/Docker-Media-Server) | Detailed documentation for the current Docker environment and media services. |
+| [Nextcloud](https://github.com/eddycak37/Nextcloud) | Historical documentation for my earlier personal cloud project. |
+| [Mealie](https://github.com/eddycak37/Mealie) | The project for a future Mealie deployment; it is not part of the current stack. |
+
+### Official documentation
+
+- [Proxmox VE documentation](https://pve.proxmox.com/pve-docs/)
+- [Docker documentation](https://docs.docker.com/) and [Docker Compose documentation](https://docs.docker.com/compose/)
+- [AdGuard Home documentation](https://github.com/AdguardTeam/AdGuardHome/wiki)
+- [Tailscale documentation](https://tailscale.com/kb/)
+- [Jellyfin documentation](https://jellyfin.org/docs/)
+
+## Looking ahead
+
+My homelab is still an evolving learning environment. I continue to experiment, troubleshoot, simplify where needed, and document what I learn along the way. Thanks for exploring the project; the linked repositories are there if you want to follow a particular technology or see the detailed configuration.
