@@ -1,6 +1,6 @@
 # Homelab Journey
 
-An evolving, hands-on learning project about self-hosting, virtualization, Linux, networking, storage, and the services I use at home. This repository is the overview and historical record; the **[Docker Media Server repository](https://github.com/eddycak37/Docker-Media-Server)** is the detailed technical guide for the current Docker environment.
+Welcome to my hands-on homelab learning project. This repository is both a map of the current setup and a record of what I learned as it changed. If you are new to homelabs, start with the journey and hardware generations, then follow the architecture from the physical host to its Proxmox guests and the services running in them. The path branches at the guest level: AdGuard Home and LinkStack have their own guests, while Docker applications run together in a Debian LXC. The **[Docker Media Server repository](https://github.com/eddycak37/Docker-Media-Server)** has the detailed technical guide for that Docker environment.
 
 [![Proxmox VE](https://img.shields.io/badge/virtualization-Proxmox%20VE-E57000)](https://www.proxmox.com/en/proxmox-virtual-environment/overview)
 [![Docker](https://img.shields.io/badge/containers-Docker-2496ED?logo=docker&logoColor=white)](https://docs.docker.com/)
@@ -103,7 +103,7 @@ The Debian 13 LXC is the Docker host. Docker Engine runs application containers 
 
 ## Current network architecture
 
-The current arrangement separates virtualization, DNS filtering, container hosting, and remote access. Tailscale provides private connectivity for authorized devices; AdGuard Home handles DNS filtering. Separately, Tailscale Funnel makes LinkStack publicly reachable at the configured [HTTPS endpoint](https://docker.tailecf1e4.ts.net/) on port 443 and forwards requests to LinkStack in guest 102 over internal HTTP on port 80. The owner has tested the public endpoint and confirmed that it is working. Funnel does not provide application-level authentication, so LinkStack's admin credentials, registration settings, and updates remain important. For more on the Tailscale setup, see the [Tailscale project](https://github.com/eddycak37/Tailscale). Private addresses, MagicDNS names, and other internal endpoints are intentionally omitted from this public overview.
+The easiest way to read this network is as two separate paths. For my authorized devices, Tailscale provides private connectivity, and AdGuard Home handles DNS filtering. Public visitors take a different path: Tailscale Funnel makes LinkStack reachable at the configured [HTTPS endpoint](https://docker.tailecf1e4.ts.net/) on port 443, then forwards requests to LinkStack in guest 102 over internal HTTP on port 80. I tested the public endpoint and confirmed that it is working. Funnel does not provide application-level authentication, so LinkStack's admin credentials, registration settings, and updates remain important. For more on the Tailscale setup, see the [Tailscale project](https://github.com/eddycak37/Tailscale). Private addresses, MagicDNS names, and other internal endpoints are intentionally omitted from this public overview.
 
 ```mermaid
 flowchart TD
