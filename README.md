@@ -17,6 +17,7 @@ Welcome to my hands-on homelab learning project. This repository is both a map o
 - [Docker infrastructure overview](#docker-infrastructure-overview)
 - [Docker Media Server: detailed documentation](#docker-media-server-detailed-documentation)
 - [Current Docker applications](#current-docker-applications)
+- [Media clients across my devices](#media-clients-across-my-devices)
 - [Intel Quick Sync and hardware acceleration](#intel-quick-sync-and-hardware-acceleration)
 - [Remote access and security](#remote-access-and-security)
 - [Current, historical, retired, and planned services](#current-historical-retired-and-planned-services)
@@ -265,6 +266,37 @@ These applications are documented as part of the current Docker environment. The
 | Photos and file access | **Immich** manages personal photos and videos; **Copyparty** provides web-based file access and sharing; **MusicGrabber** supports a music acquisition and management workflow. |
 
 The documented workflow connects the components: Seerr forwards requests to compatible media managers; Prowlarr supplies indexer configuration; download clients retrieve requested items; Radarr, Sonarr, and Lidarr organize media; Jellyfin and Navidrome provide playback; and Bazarr assists with subtitles. Immich and Copyparty serve photo and general file-access needs. This describes the documented roles, not a guarantee that every optional integration is active or fully tested.
+
+## Media clients across my devices
+
+The media files live in my library on the homelab, and Jellyfin serves that library to playback apps on my devices. The app depends on what I use the device for: Finamp is my dedicated music client on iPhone, while the Jellyfin app is what I currently use on the TV and iPad.
+
+| Device | App | How I use it |
+|---|---|---|
+| iPhone 15 Pro | Finamp | Dedicated mobile music client for my self-hosted Jellyfin music library. |
+| Samsung Smart TV | Jellyfin | Jellyfin is installed and provides the TV playback client. My TV model did not offer the usual app in its normal store, so I used the TV's Developer Mode and Apps2Samsung from a computer to install it. |
+| iPad | Official Jellyfin app | My current iPad client. I may switch to Moonfin later, but that migration is only a possibility and is not complete. |
+
+This is the playback path at a glance:
+
+```mermaid
+flowchart LR
+  Library[Self-hosted media library] --> Server[Jellyfin server]
+  Server --> Finamp[Finamp]
+  Finamp --> iPhone[iPhone 15 Pro]
+  Server --> TVApp[Jellyfin app]
+  TVApp --> TV[Samsung Smart TV]
+  Server --> iPadApp[Official Jellyfin app]
+  iPadApp --> iPad[iPad]
+  Server -. possible future iPad client .-> Moonfin[Moonfin]
+  Moonfin -. possible future use .-> iPad
+```
+
+The dashed Moonfin connection is a possible future client choice for the iPad, not the current setup. Jellyfin is the official app I currently use on that iPad; Moonfin is a separate client option, not another name for the official Jellyfin app.
+
+I have also added **Moonfin** and **Moonbase** in my Jellyfin/Seerr environment. The application guides currently available for this overview explain Jellyfin playback and Seerr's movie and television request workflow, but do not document Moonfin or Moonbase's exact technical roles or how they connect to those services. I am leaving Moonbase out of the playback and request paths rather than guessing at an integration.
+
+Seerr's documented role is separate from playback: it accepts movie and television requests and forwards them to Radarr or Sonarr. It is not the app I use to watch or listen to the library.
 
 ## Intel Quick Sync and hardware acceleration
 
