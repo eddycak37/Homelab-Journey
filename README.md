@@ -303,6 +303,7 @@ I use Streamyfin on both my **iPad Air (5th generation)** and **iPhone 15 Pro** 
 | Device | App | Service and role |
 |---|---|---|
 | iPad Air (5th generation) | Streamyfin | Connects to the shared Jellyfin server and libraries for media playback. |
+| iPad Air (5th generation) | Mealie Recipes by Michael Haiszan | Connects to my self-hosted Mealie service at `http://100.115.208.74:9925` when the iPad is connected to Tailscale. |
 | iPhone 15 Pro | Streamyfin | Connects to the same Jellyfin server and libraries as the iPad. |
 | iPhone 15 Pro | Finamp | Connects to Navidrome for my self-hosted music collection. |
 | Samsung Smart TV | Jellyfin | TV playback client. The TV model did not offer the usual app in its normal store, so I used the TV's Developer Mode and Apps2Samsung from a computer to install it. |
@@ -324,6 +325,7 @@ flowchart LR
   iPad[iPad Air<br/>5th generation]
   iPhone[iPhone 15 Pro]
   StreamyfinPad[Streamyfin]
+  MealieRecipes[Mealie Recipes<br/>Michael Haiszan]
   StreamyfinPhone[Streamyfin]
   Finamp[Finamp]
   HomeLAN[Home LAN<br/>Docker LXC service ports]
@@ -334,8 +336,10 @@ flowchart LR
   Mealie[Mealie<br/>port 9925]
 
   iPad --> StreamyfinPad
+  iPad --> MealieRecipes
   iPhone --> StreamyfinPhone
   iPhone --> Finamp
+  MealieRecipes -->|Tailscale port 9925| Mealie
   StreamyfinPad <-->|Jellyfin| Jellyfin
   StreamyfinPhone <-->|Jellyfin| Jellyfin
   Finamp <-->|Navidrome| Navidrome
