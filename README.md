@@ -97,21 +97,23 @@ Proxmox supports both **virtual machines (VMs)** and **Linux containers (LXCs)**
 |---|---:|---|---|
 | AdGuard Home | 100 | Network-wide DNS filtering | 2 CPUs, 1.75 GB RAM, 512 MB swap, 5.82 GB boot disk |
 | Docker | 101 | Host for containerized applications | Debian 13 LXC, 6 CPUs, 8 GB RAM, 512 MB swap, 50 GB root disk |
-| LinkStack | 102 | Personal link page | Guest exists; resource details are not confirmed |
+| LinkStack | 102 | Personal link page, served internally over HTTP on port 80 | Guest exists; resource details are not confirmed |
 
-The Debian 13 LXC is the Docker host. Docker Engine runs application containers there, and Docker Compose describes and manages groups of related containers. LinkStack is a separate supporting guest.
+The Debian 13 LXC is the Docker host. Docker Engine runs application containers there, and Docker Compose describes and manages groups of related containers. LinkStack is a separate Proxmox guest, not a Docker container. Tailscale Funnel runs in the Docker LXC (guest 101) and forwards its configured public HTTPS endpoint to LinkStack's internal HTTP service. Proxmox provides and manages both guests; Funnel is a Tailscale service running inside guest 101, not a Proxmox feature, subnet router, or exit node.
 
 ## Current network architecture
 
-The current arrangement separates virtualization, DNS filtering, container hosting, and remote access. Tailscale provides private connectivity for authorized devices; AdGuard Home handles DNS filtering. Private addresses, MagicDNS names, and internal endpoints are intentionally omitted from this public overview.
+The current arrangement separates virtualization, DNS filtering, container hosting, and remote access. Tailscale provides private connectivity for authorized devices; AdGuard Home handles DNS filtering. Separately, Tailscale Funnel makes LinkStack publicly reachable at the configured [HTTPS endpoint](https://docker.tailecf1e4.ts.net/) on port 443 and forwards requests to LinkStack in guest 102 over internal HTTP on port 80. The owner has tested the public endpoint and confirmed that it is working. Funnel does not provide application-level authentication, so LinkStack's admin credentials, registration settings, and updates remain important. For more on the Tailscale setup, see the [Tailscale project](https://github.com/eddycak37/Tailscale). Private addresses, MagicDNS names, and other internal endpoints are intentionally omitted from this public overview.
 
 ```mermaid
 flowchart TD
   Devices[Authorized devices]
+  Visitors[Public visitors]
   Tailnet[Tailscale private remote access]
   Proxmox[Proxmox VE on ThinkPad T480]
   AdGuard[AdGuard Home<br/>Guest 100]
   DockerLXC[Debian 13 Docker LXC<br/>Guest 101]
+  Funnel[Tailscale Funnel<br/>running in guest 101<br/>HTTPS port 443]
   LinkStack[LinkStack<br/>Guest 102]
   Engine[Docker Engine]
   Compose[Docker Compose]
@@ -119,12 +121,15 @@ flowchart TD
 
   Devices -->|DNS queries| AdGuard
   Devices --> Tailnet
+  Visitors -->|HTTPS port 443| Funnel
+  Funnel -->|forwards to HTTP port 80| LinkStack
   Tailnet -. private access .-> AdGuard
   Tailnet -. private access .-> DockerLXC
   Tailnet -. private access .-> LinkStack
   Proxmox --> AdGuard
   Proxmox --> DockerLXC
   Proxmox --> LinkStack
+  DockerLXC -. runs .-> Funnel
   DockerLXC --> Engine --> Compose --> Apps
 ```
 
@@ -214,7 +219,7 @@ In my setup, **H.264 QSV encoding and VAAPI/QSV processing have been verified**.
 
 ## Remote access and security
 
-I use **Tailscale** for private remote access between authorized devices and homelab services. It creates private connectivity for those devices; that is different from publishing a service for anyone on the public internet. For a personal homelab, avoiding unnecessary direct exposure of administrative and application interfaces reduces risk.
+I use **Tailscale** for private remote access between authorized devices and homelab services. Separately, the configured Funnel endpoint makes LinkStack publicly reachable; Funnel itself does not provide application-level authentication. That is different from private Tailscale access, and LinkStack's own admin credentials, registration settings, and updates need attention. For a personal homelab, avoiding unnecessary direct exposure of administrative and application interfaces reduces risk.
 
 Good practices I aim to follow as the environment evolves:
 
@@ -234,7 +239,7 @@ These are recommendations, not a claim that every measure has already been imple
 | AdGuard Home | Current | Network-wide DNS filtering |
 | Docker Media Server | Current | Docker media and file services in the Debian 13 LXC |
 | Tailscale | Current | Private remote access |
-| LinkStack | Current | Separate supporting guest |
+| LinkStack | Current | Separate guest, publicly reachable through Tailscale Funnel in the Docker LXC |
 | Nextcloud | Retired | Earlier personal cloud and file-sync project; replaced by Copyparty for current file access |
 | TrueNAS | Historical | Used during the HP ProDesk generation |
 | Mealie | Previously installed and removed; planned | I plan to deploy it through Docker |
