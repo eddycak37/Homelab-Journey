@@ -13,6 +13,7 @@ Welcome to my hands-on homelab learning project. This repository is both a map o
 - [Generation Two: Lenovo ThinkPad T480](#generation-two-lenovo-thinkpad-t480)
 - [Proxmox VE and guest systems](#proxmox-ve-and-guest-systems)
 - [Current network architecture](#current-network-architecture)
+- [LinkStack: from public request to profile](#linkstack-from-public-request-to-profile)
 - [Docker infrastructure overview](#docker-infrastructure-overview)
 - [Docker Media Server: detailed documentation](#docker-media-server-detailed-documentation)
 - [Current Docker applications](#current-docker-applications)
@@ -95,26 +96,26 @@ Proxmox supports both **virtual machines (VMs)** and **Linux containers (LXCs)**
 
 | Guest | ID | Purpose | Configuration |
 |---|---:|---|---|
-| AdGuard Home | 100 | Network-wide DNS filtering | 2 CPUs, 1.75 GB RAM, 512 MB swap, 5.82 GB boot disk |
-| Docker | 101 | Host for containerized applications | Debian 13 LXC, 6 CPUs, 8 GB RAM, 512 MB swap, 50 GB root disk |
-| LinkStack | 102 | Personal link page, served internally over HTTP on port 80 | Guest exists; resource details are not confirmed |
+| AdGuard Home | 100 | Network-wide DNS filtering | 2 CPUs, 1.75 GB RAM, 512 MB swap, 5.82 GB boot disk; `192.168.0.111` |
+| Docker | 101 | Host for containerized applications and Tailscale Funnel | Debian 13 LXC, 6 CPUs, 8 GB RAM, 512 MB swap, 50 GB root disk; `192.168.0.192` |
+| LinkStack | 102 | Personal link page, served internally over HTTP on port 80 | Debian 13 LXC; `192.168.0.11`; resource details are not confirmed |
 
 The Debian 13 LXC is the Docker host. Docker Engine runs application containers there, and Docker Compose describes and manages groups of related containers. LinkStack is a separate Proxmox guest, not a Docker container. Tailscale Funnel runs in the Docker LXC (guest 101) and forwards its configured public HTTPS endpoint to LinkStack's internal HTTP service. Proxmox provides and manages both guests; Funnel is a Tailscale service running inside guest 101, not a Proxmox feature, subnet router, or exit node.
 
 ## Current network architecture
 
-The easiest way to read this network is as two separate paths. For my authorized devices, Tailscale provides private connectivity, and AdGuard Home handles DNS filtering. Public visitors take a different path: Tailscale Funnel makes LinkStack reachable at the configured [HTTPS endpoint](https://docker.tailecf1e4.ts.net/) on port 443, then forwards requests to LinkStack in guest 102 over internal HTTP on port 80. I tested the public endpoint and confirmed that it is working. Funnel does not provide application-level authentication, so LinkStack's admin credentials, registration settings, and updates remain important. For more on the Tailscale setup, see the [Tailscale project](https://github.com/eddycak37/Tailscale). Private addresses, MagicDNS names, and other internal endpoints are intentionally omitted from this public overview.
+The easiest way to read this network is as two separate paths. For my authorized devices, Tailscale provides private connectivity, and AdGuard Home handles DNS filtering. Public visitors take a different path: Tailscale Funnel runs in Docker guest 101 and makes LinkStack reachable at the configured [HTTPS endpoint](https://docker.tailecf1e4.ts.net/) on port 443, then forwards requests to guest 102 at `192.168.0.11:80` over the home network. I tested the public endpoint and confirmed that it is working. Funnel does not provide application-level authentication, so LinkStack's admin credentials, registration settings, and updates remain important. For more on the Tailscale setup, see the [Tailscale project](https://github.com/eddycak37/Tailscale). The next section includes the specific private addresses needed to explain this route; other private endpoints and credentials are not included.
 
 ```mermaid
 flowchart TD
   Devices[Authorized devices]
   Visitors[Public visitors]
   Tailnet[Tailscale private remote access]
-  Proxmox[Proxmox VE on ThinkPad T480]
-  AdGuard[AdGuard Home<br/>Guest 100]
-  DockerLXC[Debian 13 Docker LXC<br/>Guest 101]
-  Funnel[Tailscale Funnel<br/>running in guest 101<br/>HTTPS port 443]
-  LinkStack[LinkStack<br/>Guest 102]
+  Proxmox[Proxmox VE on ThinkPad T480<br/>192.168.0.116]
+  AdGuard[AdGuard Home<br/>Guest 100<br/>192.168.0.111]
+  DockerLXC[Debian 13 Docker LXC<br/>Guest 101<br/>192.168.0.192<br/>Tailscale 100.115.208.74]
+  Funnel[Tailscale Funnel<br/>docker.tailecf1e4.ts.net<br/>public HTTPS port 443]
+  LinkStack[LinkStack on Apache2<br/>Guest 102<br/>192.168.0.11:80]
   Engine[Docker Engine]
   Compose[Docker Compose]
   Apps[Media, photo, and file services]
@@ -133,7 +134,63 @@ flowchart TD
   DockerLXC --> Engine --> Compose --> Apps
 ```
 
-The diagram shows roles and relationships rather than a full network map. It does not imply that every service is exposed publicly or that every possible integration is enabled.
+The diagram shows roles and relationships rather than a full network map. It does not imply that every service is exposed publicly or that every possible integration is enabled. The Proxmox, AdGuard Home, Docker, and LinkStack IPs shown here are private LAN addresses; the `100.115.208.74` address is the Docker guest's Tailscale address.
+
+## LinkStack: from public request to profile
+
+I use LinkStack to give visitors one public place to find my profile and links. It also gives me a practical way to learn how a web application fits into the homelab: the application lives in its own guest, while Tailscale Funnel provides the public HTTPS entry point. LinkStack is separate from the Docker media stack, so the public profile app does not need to be added to that stack's Compose services.
+
+### Why LinkStack has its own LXC
+
+Proxmox runs LinkStack in guest 102, a Debian 13 LXC, rather than as a container in the Docker LXC (guest 101). Keeping it in a separate guest gives the profile service a distinct role and lets the media stack and profile app be managed independently. Funnel runs in guest 101 and forwards the configured web traffic to LinkStack in guest 102. This is a useful operational separation, not a claim that the guests use separate physical machines or that an LXC alone guarantees application security.
+
+### Follow a visitor's request
+
+Here is the complete path, from the public URL to the page:
+
+1. A visitor opens the [public LinkStack profile](https://docker.tailecf1e4.ts.net/@eddycak37) using HTTPS. The public hostname is `docker.tailecf1e4.ts.net`, which is also the Docker guest's MagicDNS name.
+2. Tailscale Funnel, running in Docker guest 101, accepts the public HTTPS request on port 443. The Docker guest's LAN address is `192.168.0.192`, and its Tailscale address is `100.115.208.74`.
+3. Funnel forwards the request over the LAN using HTTP to `192.168.0.11:80`, the LinkStack service in guest 102. TLS ends at the Funnel entry point; this configured hop to LinkStack is HTTP.
+4. Apache2 in guest 102 serves LinkStack from `/var/www/html/linkstack`.
+5. LinkStack handles the application route `/@eddycak37` and returns the profile page.
+
+| System | Role in this request path | Address or setting |
+|---|---|---|
+| Proxmox VE on the ThinkPad T480 | Runs and manages the homelab guests | `192.168.0.116` |
+| AdGuard Home, guest 100 | Provides DNS filtering for the home network | `192.168.0.111` |
+| Docker, guest 101 | Runs Tailscale Funnel and the Docker application stack | LAN `192.168.0.192`; Tailscale `100.115.208.74`; MagicDNS `docker.tailecf1e4.ts.net` |
+| LinkStack, guest 102 | Serves the profile application through Apache2 | `192.168.0.11:80`; document root `/var/www/html/linkstack` |
+| Public profile | Visitor-facing HTTPS page | `https://docker.tailecf1e4.ts.net/@eddycak37` |
+
+These are the current documented addresses for this route. The LAN addresses are private network addresses; they are not the public endpoint. Funnel makes the configured HTTPS service reachable without making guest 102 itself directly public. Funnel does not add LinkStack application authentication, so its admin credentials, registration settings, and updates still matter.
+
+### Help LinkStack recognize the original HTTPS request
+
+Funnel terminates HTTPS before forwarding the request to Apache2 over HTTP. That means the connection Apache2 receives is HTTP even though the visitor used HTTPS. The application needs the original request details from the proxy to generate the right external URLs and serve assets securely.
+
+The LinkStack app is configured for production with `APP_ENV=production`, `APP_DEBUG=false`, and `APP_URL=https://docker.tailecf1e4.ts.net`. Laravel must trust the forwarding proxy at `192.168.0.192` and use the forwarded client address, host, port, and scheme information (`X-Forwarded-For`, `Host`/`X-Forwarded-Host`, `X-Forwarded-Port`, and `X-Forwarded-Proto`). In particular, recognizing the original HTTPS scheme helps the app generate HTTPS asset URLs instead of treating the visitor's request as plain HTTP. Trust the known proxy address rather than treating arbitrary forwarders as trusted.
+
+After changing LinkStack's environment or proxy configuration, clear and rebuild Laravel's cached configuration from the application directory:
+
+```sh
+cd /var/www/html/linkstack
+php artisan optimize:clear
+php artisan config:cache
+```
+
+### Distinguish a routing issue from a Funnel issue
+
+The public hostname, the path, and the application route are different parts of the request. A working Funnel can deliver a request that LinkStack then rejects because the URL path is not a defined route.
+
+| Request | Observed result | What it tells me |
+|---|---:|---|
+| `/@eddycak37` | 200 | The documented profile route works. The `@` is part of the LinkStack route. |
+| `/eddycak37` | 404 | This is not the profile route; it does not by itself mean Funnel is down. |
+| `/` | 200 before root redirect configuration | The root previously returned a page successfully. Do not assume it redirects to the profile unless that redirect is present in the deployed configuration. |
+
+If the public hostname does not respond or Funnel cannot reach its target, check that Funnel is running and that its forwarding target is the LinkStack guest at `192.168.0.11:80`. If the request reaches LinkStack but the profile path returns 404, check the exact application route, including the `@`. If the page loads but assets or generated links use HTTP, check `APP_URL`, Laravel's trusted-proxy address, and the forwarded host, port, and scheme information.
+
+In my final checks, Funnel was enabled and running, the public HTTPS endpoint responded and forwarded to LinkStack, `/@eddycak37` returned 200, and the page generated HTTPS asset URLs with profile content visible. This confirms the request path and application response; it is not a claim of exact visual parity with another page or design.
 
 ## Docker infrastructure overview
 
@@ -229,7 +286,7 @@ Good practices I aim to follow as the environment evolves:
 - Restrict administrative interfaces to trusted networks and authorized users.
 - Back up important configuration and data, and test recovery rather than relying on unverified backups.
 
-These are recommendations, not a claim that every measure has already been implemented. This public repository intentionally omits LAN and Tailscale addresses, private MagicDNS names, account identifiers, credentials, API keys, tokens, and unnecessary network configuration.
+These are recommendations, not a claim that every measure has already been implemented. This overview includes only the specific LAN and Tailscale addresses and MagicDNS name needed to explain the LinkStack request path. It omits credentials, API keys, tokens, account identifiers, and other unnecessary network configuration.
 
 ## Current, historical, retired, and planned services
 
