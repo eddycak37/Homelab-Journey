@@ -277,6 +277,8 @@ The media files live in my library on the homelab, and Jellyfin serves that libr
 | Samsung Smart TV | Jellyfin | Jellyfin is installed and provides the TV playback client. My TV model did not offer the usual app in its normal store, so I used the TV's Developer Mode and Apps2Samsung from a computer to install it. |
 | iPad | Official Jellyfin app | My current iPad client. I may switch to Moonfin later, but that migration is only a possibility and is not complete. |
 
+For me, Finamp makes my own music collection an option alongside commercial streaming services, rather than relying on those services alone.
+
 This is the playback path at a glance:
 
 ```mermaid
