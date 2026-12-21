@@ -17,7 +17,8 @@ Welcome to my hands-on homelab learning project. This repository is both a map o
 - [Docker infrastructure overview](#docker-infrastructure-overview)
 - [Docker Media Server: detailed documentation](#docker-media-server-detailed-documentation)
 - [Current Docker applications](#current-docker-applications)
-- [Media clients across my devices](#media-clients-across-my-devices)
+- [Mealie: recipe app and file boundary](#mealie-recipe-app-and-file-boundary)
+- [Apple Devices & Personal Service Integration](#apple-devices-personal-service-integration)
 - [Intel Quick Sync and hardware acceleration](#intel-quick-sync-and-hardware-acceleration)
 - [Remote access and security](#remote-access-and-security)
 - [Current, historical, retired, and planned services](#current-historical-retired-and-planned-services)
@@ -97,29 +98,33 @@ Proxmox supports both **virtual machines (VMs)** and **Linux containers (LXCs)**
 
 | Guest | ID | Purpose | Configuration |
 |---|---:|---|---|
-| AdGuard Home | 100 | Network-wide DNS filtering | 2 CPUs, 1.75 GB RAM, 512 MB swap, 5.82 GB boot disk; `192.168.0.111` |
-| Docker | 101 | Host for containerized applications and Tailscale Funnel | Debian 13 LXC, 6 CPUs, 8 GB RAM, 512 MB swap, 50 GB root disk; `192.168.0.192` |
-| LinkStack | 102 | Personal link page, served internally over HTTP on port 80 | Debian 13 LXC; `192.168.0.11`; resource details are not confirmed |
+| AdGuard Home | 100 | Network-wide DNS filtering | 2 CPUs, 1.75 GB RAM, 512 MB swap, 5.82 GB boot disk; LAN address not published |
+| Docker | 101 | Host for containerized applications and Tailscale Funnel | Debian 13 LXC, 6 CPUs, 8 GB RAM, 512 MB swap, 50 GB root disk; LAN address not published |
+| LinkStack | 102 | Personal link page, served internally over HTTP on port 80 | Debian 13 LXC; LAN address not published; resource details are not confirmed |
 
 The Debian 13 LXC is the Docker host. Docker Engine runs application containers there, and Docker Compose describes and manages groups of related containers. LinkStack is a separate Proxmox guest, not a Docker container. Tailscale Funnel runs in the Docker LXC (guest 101) and forwards its configured public HTTPS endpoint to LinkStack's internal HTTP service. Proxmox provides and manages both guests; Funnel is a Tailscale service running inside guest 101, not a Proxmox feature, subnet router, or exit node.
 
 ## Current network architecture
 
-The easiest way to read this network is as two separate paths. For my authorized devices, Tailscale provides private connectivity, and AdGuard Home handles DNS filtering. Public visitors take a different path: Tailscale Funnel runs in Docker guest 101 and makes LinkStack reachable at the configured [HTTPS endpoint](https://docker.tailecf1e4.ts.net/) on port 443, then forwards requests to guest 102 at `192.168.0.11:80` over the home network. I tested the public endpoint and confirmed that it is working. Funnel does not provide application-level authentication, so LinkStack's admin credentials, registration settings, and updates remain important. For more on the Tailscale setup, see the [Tailscale project](https://github.com/eddycak37/Tailscale). The next section includes the specific private addresses needed to explain this route; other private endpoints and credentials are not included.
+The easiest way to read this network is as two separate paths. For my authorized devices, Tailscale provides private connectivity, and AdGuard Home handles DNS filtering. Public visitors take a different path: Tailscale Funnel runs in Docker guest 101 and makes LinkStack reachable at the configured [HTTPS endpoint](https://docker.tailecf1e4.ts.net/) on port 443, then forwards requests to guest 102 at `http://<LINKSTACK_LXC_LAN_IP>:80` over the home network. I tested the public endpoint and confirmed that it is working. Funnel does not provide application-level authentication, so LinkStack's admin credentials, registration settings, and updates remain important. For more on the Tailscale setup, see the [Tailscale project](https://github.com/eddycak37/Tailscale). Private LAN addresses and credentials are not published in this overview.
 
 ```mermaid
 flowchart TD
   Devices[Authorized devices]
   Visitors[Public visitors]
   Tailnet[Tailscale private remote access]
-  Proxmox[Proxmox VE on ThinkPad T480<br/>192.168.0.116]
-  AdGuard[AdGuard Home<br/>Guest 100<br/>192.168.0.111]
-  DockerLXC[Debian 13 Docker LXC<br/>Guest 101<br/>192.168.0.192<br/>Tailscale 100.115.208.74]
+  Proxmox[Proxmox VE on ThinkPad T480<br/>LAN address not published]
+  AdGuard[AdGuard Home<br/>Guest 100<br/>LAN address not published]
+  DockerLXC[Debian 13 Docker LXC<br/>Guest 101<br/>LAN address not published<br/>Tailscale 100.115.208.74]
   Funnel[Tailscale Funnel<br/>docker.tailecf1e4.ts.net<br/>public HTTPS port 443]
-  LinkStack[LinkStack on Apache2<br/>Guest 102<br/>192.168.0.11:80]
+  LinkStack[LinkStack on Apache2<br/>Guest 102<br/>HTTP port 80]
   Engine[Docker Engine]
   Compose[Docker Compose]
-  Apps[Media, photo, and file services]
+  Apps[Media, photo, file, and recipe services]
+  Mealie[Mealie v3.33.0<br/>host 9925 to container 9000]
+  MealieDB[Mealie SQLite data<br/>/opt/docker/config/mealie]
+  RecipeFiles[Recipe files<br/>/data/media/Recipes]
+  CopypartyRecipes[Copyparty view<br/>/w/Recipes]
 
   Devices -->|DNS queries| AdGuard
   Devices --> Tailnet
@@ -133,9 +138,12 @@ flowchart TD
   Proxmox --> LinkStack
   DockerLXC -. runs .-> Funnel
   DockerLXC --> Engine --> Compose --> Apps
+  Apps --> Mealie
+  Mealie --> MealieDB
+  RecipeFiles --> CopypartyRecipes
 ```
 
-The diagram shows roles and relationships rather than a full network map. It does not imply that every service is exposed publicly or that every possible integration is enabled. The Proxmox, AdGuard Home, Docker, and LinkStack IPs shown here are private LAN addresses; the `100.115.208.74` address is the Docker guest's Tailscale address.
+The diagram shows roles and relationships rather than a full network map. It does not imply that every service is exposed publicly or that every possible integration is enabled. Private LAN IPs are intentionally omitted; the `100.115.208.74` address is the Docker guest's Tailscale address.
 
 ## LinkStack: from public request to profile
 
@@ -150,26 +158,26 @@ Proxmox runs LinkStack in guest 102, a Debian 13 LXC, rather than as a container
 Here is the complete path, from the public URL to the page:
 
 1. A visitor opens the [public LinkStack profile](https://docker.tailecf1e4.ts.net/@eddycak37) using HTTPS. The public hostname is `docker.tailecf1e4.ts.net`, which is also the Docker guest's MagicDNS name.
-2. Tailscale Funnel, running in Docker guest 101, accepts the public HTTPS request on port 443. The Docker guest's LAN address is `192.168.0.192`, and its Tailscale address is `100.115.208.74`.
-3. Funnel forwards the request over the LAN using HTTP to `192.168.0.11:80`, the LinkStack service in guest 102. TLS ends at the Funnel entry point; this configured hop to LinkStack is HTTP.
+2. Tailscale Funnel, running in Docker guest 101, accepts the public HTTPS request on port 443. The guest has a Tailscale address of `100.115.208.74`; its private LAN address is not published here.
+3. Funnel forwards the request over the LAN using HTTP to `http://<LINKSTACK_LXC_LAN_IP>:80`, the LinkStack service in guest 102. TLS ends at the Funnel entry point; this configured hop to LinkStack is HTTP.
 4. Apache2 in guest 102 serves LinkStack from `/var/www/html/linkstack`.
 5. LinkStack handles the application route `/@eddycak37` and returns the profile page.
 
 | System | Role in this request path | Address or setting |
 |---|---|---|
-| Proxmox VE on the ThinkPad T480 | Runs and manages the homelab guests | `192.168.0.116` |
-| AdGuard Home, guest 100 | Provides DNS filtering for the home network | `192.168.0.111` |
-| Docker, guest 101 | Runs Tailscale Funnel and the Docker application stack | LAN `192.168.0.192`; Tailscale `100.115.208.74`; MagicDNS `docker.tailecf1e4.ts.net` |
-| LinkStack, guest 102 | Serves the profile application through Apache2 | `192.168.0.11:80`; document root `/var/www/html/linkstack` |
+| Proxmox VE on the ThinkPad T480 | Runs and manages the homelab guests | LAN address not published |
+| AdGuard Home, guest 100 | Provides DNS filtering for the home network | LAN address not published |
+| Docker, guest 101 | Runs Tailscale Funnel and the Docker application stack | LAN address not published; Tailscale `100.115.208.74`; MagicDNS `docker.tailecf1e4.ts.net` |
+| LinkStack, guest 102 | Serves the profile application through Apache2 | `http://<LINKSTACK_LXC_LAN_IP>:80`; document root `/var/www/html/linkstack` |
 | Public profile | Visitor-facing HTTPS page | `https://docker.tailecf1e4.ts.net/@eddycak37` |
 
-These are the current documented addresses for this route. The LAN addresses are private network addresses; they are not the public endpoint. Funnel makes the configured HTTPS service reachable without making guest 102 itself directly public. Funnel does not add LinkStack application authentication, so its admin credentials, registration settings, and updates still matter.
+The Tailscale address is for authorized devices on the tailnet, not the public LinkStack endpoint. Private LAN addresses are omitted from this public overview. Funnel makes the configured HTTPS service reachable without making guest 102 itself directly public. Funnel does not add LinkStack application authentication, so its admin credentials, registration settings, and updates still matter.
 
 ### Help LinkStack recognize the original HTTPS request
 
 Funnel terminates HTTPS before forwarding the request to Apache2 over HTTP. That means the connection Apache2 receives is HTTP even though the visitor used HTTPS. The application needs the original request details from the proxy to generate the right external URLs and serve assets securely.
 
-The LinkStack app is configured for production with `APP_ENV=production`, `APP_DEBUG=false`, and `APP_URL=https://docker.tailecf1e4.ts.net`. Laravel must trust the forwarding proxy at `192.168.0.192` and use the forwarded client address, host, port, and scheme information (`X-Forwarded-For`, `Host`/`X-Forwarded-Host`, `X-Forwarded-Port`, and `X-Forwarded-Proto`). In particular, recognizing the original HTTPS scheme helps the app generate HTTPS asset URLs instead of treating the visitor's request as plain HTTP. Trust the known proxy address rather than treating arbitrary forwarders as trusted.
+The LinkStack app is configured for production with `APP_ENV=production`, `APP_DEBUG=false`, and `APP_URL=https://docker.tailecf1e4.ts.net`. Laravel must trust the forwarding proxy at `<DOCKER_LXC_LAN_IP>` and use the forwarded client address, host, port, and scheme information (`X-Forwarded-For`, `Host`/`X-Forwarded-Host`, `X-Forwarded-Port`, and `X-Forwarded-Proto`). In particular, recognizing the original HTTPS scheme helps the app generate HTTPS asset URLs instead of treating the visitor's request as plain HTTP. Trust the known proxy address rather than treating arbitrary forwarders as trusted.
 
 After changing LinkStack's environment or proxy configuration, clear and rebuild Laravel's cached configuration from the application directory:
 
@@ -189,7 +197,7 @@ The public hostname, the path, and the application route are different parts of 
 | `/eddycak37` | 404 | This is not the profile route; it does not by itself mean Funnel is down. |
 | `/` | 200 before root redirect configuration | The root previously returned a page successfully. Do not assume it redirects to the profile unless that redirect is present in the deployed configuration. |
 
-If the public hostname does not respond or Funnel cannot reach its target, check that Funnel is running and that its forwarding target is the LinkStack guest at `192.168.0.11:80`. If the request reaches LinkStack but the profile path returns 404, check the exact application route, including the `@`. If the page loads but assets or generated links use HTTP, check `APP_URL`, Laravel's trusted-proxy address, and the forwarded host, port, and scheme information.
+If the public hostname does not respond or Funnel cannot reach its target, check that Funnel is running and that its forwarding target is the LinkStack guest at `http://<LINKSTACK_LXC_LAN_IP>:80`. If the request reaches LinkStack but the profile path returns 404, check the exact application route, including the `@`. If the page loads but assets or generated links use HTTP, check `APP_URL`, Laravel's trusted-proxy address, and the forwarded host, port, and scheme information.
 
 In my final checks, Funnel was enabled and running, the public HTTPS endpoint responded and forwarded to LinkStack, `/@eddycak37` returned 200, and the page generated HTTPS asset URLs with profile content visible. This confirms the request path and application response; it is not a claim of exact visual parity with another page or design.
 
@@ -264,41 +272,85 @@ These applications are documented as part of the current Docker environment. The
 | Requests and media management | **Seerr** provides a request interface; **Radarr** manages movies; **Sonarr** manages television; **Lidarr** manages music; **Bazarr** assists with subtitles. |
 | Indexers and downloads | **Prowlarr** manages indexer configuration and synchronization; **qBittorrent** and **SABnzbd** handle downloads; **FlareSolverr** handles challenges for compatible indexer requests. |
 | Photos and file access | **Immich** manages personal photos and videos; **Copyparty** provides web-based file access and sharing; **MusicGrabber** supports a music acquisition and management workflow. |
+| Recipes | **Mealie** provides a self-hosted recipe application. It is installed in the Docker LXC; current service health has not been verified. |
 
 The documented workflow connects the components: Seerr forwards requests to compatible media managers; Prowlarr supplies indexer configuration; download clients retrieve requested items; Radarr, Sonarr, and Lidarr organize media; Jellyfin and Navidrome provide playback; and Bazarr assists with subtitles. Immich and Copyparty serve photo and general file-access needs. This describes the documented roles, not a guarantee that every optional integration is active or fully tested.
 
-## Media clients across my devices
+## Mealie: recipe app and file boundary
 
-The media files live in my library on the homelab, and Jellyfin serves that library to playback apps on my devices. The app depends on what I use the device for: Finamp is my dedicated music client on iPhone, while the Jellyfin app is what I currently use on the TV and iPad.
+Mealie is installed in the existing Docker LXC (guest 101) as a recipe application. Installation, database migrations, and initial settings are complete; that records setup progress, not the container's current health. The host port `9925` maps to the container port `9000`; on the home network, its local endpoint is `http://<DOCKER_LXC_LAN_IP>:9925`.
 
-| Device | App | How I use it |
+| Setting | Documented value |
+|---|---|
+| Container and version | `mealie`, v3.33.0 |
+| Compose file | `/opt/docker/compose/mealie/docker-compose.yml` |
+| Persistent application data | `/opt/docker/config/mealie` |
+| Database | SQLite |
+| Port mapping | Host `9925` to container `9000` |
+| Signup | `ALLOW_SIGNUP=false` |
+| Group and household | `Home` and `Family` |
+| Container user IDs | PUID 1000, PGID 1000 |
+| Time zone | `America/Montreal` |
+| Memory limit | `1000M` |
+| Restart policy | `unless-stopped` |
+
+The SQLite database and files visible through Copyparty serve different purposes. Mealie's persistent application data is stored in `/opt/docker/config/mealie`. Separately, recipe-related files are in `/data/media/Recipes`, owned by `media:media` (UID/GID `1000:1000`), and appear in Copyparty at `/w/Recipes`. In this deployment, that folder is not automatically scanned or synchronized with Mealie; the folder's presence does not mean its files are imported into the Mealie database.
+
+## Apple Devices & Personal Service Integration
+
+I use Streamyfin on both my **iPad Air (5th generation)** and **iPhone 15 Pro** to connect to the same Jellyfin server and media libraries. On iPhone, I use **Finamp** for music from my Navidrome server, so my own music collection is an option alongside commercial streaming services. Mealie is another service on the Docker LXC for recipes. These are clients reaching services hosted at home; they do not have separate server instances for each device.
+
+| Device | App | Service and role |
 |---|---|---|
-| iPhone 15 Pro | Finamp | Dedicated mobile music client for my self-hosted Jellyfin music library. |
-| Samsung Smart TV | Jellyfin | Jellyfin is installed and provides the TV playback client. My TV model did not offer the usual app in its normal store, so I used the TV's Developer Mode and Apps2Samsung from a computer to install it. |
-| iPad | Official Jellyfin app | My current iPad client. I may switch to Moonfin later, but that migration is only a possibility and is not complete. |
+| iPad Air (5th generation) | Streamyfin | Connects to the shared Jellyfin server and libraries for media playback. |
+| iPhone 15 Pro | Streamyfin | Connects to the same Jellyfin server and libraries as the iPad. |
+| iPhone 15 Pro | Finamp | Connects to Navidrome for my self-hosted music collection. |
+| Samsung Smart TV | Jellyfin | TV playback client. The TV model did not offer the usual app in its normal store, so I used the TV's Developer Mode and Apps2Samsung from a computer to install it. |
 
-For me, Finamp makes my own music collection an option alongside commercial streaming services, rather than relying on those services alone.
+### Local and Tailscale service addresses
 
-This is the playback path at a glance:
+When I am on my home network, the services can be reached through the Docker LXC's private LAN address. Its actual LAN IP is intentionally not published; `<DOCKER_LXC_LAN_IP>` is a placeholder to resolve from the private inventory. When away from home, I connect the device to my Tailscale network and use the Docker LXC's Tailscale address. Each service uses a different port on that same LXC address:
+
+| Service | Port on Docker LXC | Home-network endpoint | Tailscale endpoint |
+|---|---:|---|---|
+| Jellyfin | 8096 | `http://<DOCKER_LXC_LAN_IP>:8096` | `http://100.115.208.74:8096` |
+| Navidrome | 4533 | `http://<DOCKER_LXC_LAN_IP>:4533` | `http://100.115.208.74:4533` |
+| Mealie | 9925 (container port 9000) | `http://<DOCKER_LXC_LAN_IP>:9925` | `http://100.115.208.74:9925` |
+
+The Tailscale URLs share the Docker LXC's address (`100.115.208.74`) and differ by service port; they are not individual Tailscale IPs for the containers or Apple devices. The local and Tailscale endpoints are alternative paths to the same services, not separate libraries. The Tailscale endpoints are for devices connected to my tailnet, not public visitor URLs.
 
 ```mermaid
 flowchart LR
-  Library[Self-hosted media library] --> Server[Jellyfin server]
-  Server --> Finamp[Finamp]
-  Finamp --> iPhone[iPhone 15 Pro]
-  Server --> TVApp[Jellyfin app]
-  TVApp --> TV[Samsung Smart TV]
-  Server --> iPadApp[Official Jellyfin app]
-  iPadApp --> iPad[iPad]
-  Server -. possible future iPad client .-> Moonfin[Moonfin]
-  Moonfin -. possible future use .-> iPad
+  iPad[iPad Air<br/>5th generation]
+  iPhone[iPhone 15 Pro]
+  StreamyfinPad[Streamyfin]
+  StreamyfinPhone[Streamyfin]
+  Finamp[Finamp]
+  HomeLAN[Home LAN<br/>Docker LXC service ports]
+  Tailnet[Tailscale<br/>100.115.208.74]
+  Docker[Docker LXC<br/>CT 101]
+  Jellyfin[Jellyfin<br/>port 8096]
+  Navidrome[Navidrome<br/>port 4533]
+  Mealie[Mealie<br/>port 9925]
+
+  iPad --> StreamyfinPad
+  iPhone --> StreamyfinPhone
+  iPhone --> Finamp
+  StreamyfinPad <-->|Jellyfin| Jellyfin
+  StreamyfinPhone <-->|Jellyfin| Jellyfin
+  Finamp <-->|Navidrome| Navidrome
+  iPad -. at home .-> HomeLAN
+  iPhone -. at home .-> HomeLAN
+  iPad -. away and connected to tailnet .-> Tailnet
+  iPhone -. away and connected to tailnet .-> Tailnet
+  HomeLAN --> Docker
+  Tailnet --> Docker
+  Docker --> Jellyfin
+  Docker --> Navidrome
+  Docker --> Mealie
 ```
 
-The dashed Moonfin connection is a possible future client choice for the iPad, not the current setup. Jellyfin is the official app I currently use on that iPad; Moonfin is a separate client option, not another name for the official Jellyfin app.
-
-I have also added **Moonfin** and **Moonbase** in my Jellyfin/Seerr environment. The application guides currently available for this overview explain Jellyfin playback and Seerr's movie and television request workflow, but do not document Moonfin or Moonbase's exact technical roles or how they connect to those services. I am leaving Moonbase out of the playback and request paths rather than guessing at an integration.
-
-Seerr's documented role is separate from playback: it accepts movie and television requests and forwards them to Radarr or Sonarr. It is not the app I use to watch or listen to the library.
+Jellyfin's two Streamyfin clients use the same server and libraries. Finamp is paired with Navidrome for music; Mealie is shown as another service on the same Docker LXC, not as a media client. Seerr's separate documented role is to accept movie and television requests and forward them to Radarr or Sonarr; it is not a playback app. Moonfin and Moonbase were previously noted as additions, but the available application documentation does not establish their exact roles or integrations, so this diagram does not assign them one.
 
 ## Intel Quick Sync and hardware acceleration
 
@@ -320,7 +372,7 @@ Good practices I aim to follow as the environment evolves:
 - Restrict administrative interfaces to trusted networks and authorized users.
 - Back up important configuration and data, and test recovery rather than relying on unverified backups.
 
-These are recommendations, not a claim that every measure has already been implemented. This overview includes only the specific LAN and Tailscale addresses and MagicDNS name needed to explain the LinkStack request path. It omits credentials, API keys, tokens, account identifiers, and other unnecessary network configuration.
+These are recommendations, not a claim that every measure has already been implemented. This overview omits concrete LAN IPs and uses placeholders for local endpoints. It includes the Docker LXC's Tailscale address, configured service ports, and public LinkStack endpoint needed to explain access. Credentials, API keys, tokens, account identifiers, and other unnecessary network configuration are not published.
 
 ## Current, historical, retired, and planned services
 
@@ -333,7 +385,7 @@ These are recommendations, not a claim that every measure has already been imple
 | LinkStack | Current | Separate guest, publicly reachable through Tailscale Funnel in the Docker LXC |
 | Nextcloud | Retired | Earlier personal cloud and file-sync project; replaced by Copyparty for current file access |
 | TrueNAS | Historical | Used during the HP ProDesk generation |
-| Mealie | Previously installed and removed; planned | I plan to deploy it through Docker |
+| Mealie | Installed; current health not verified | v3.33.0 in the Docker LXC; setup, migrations, and initial settings are complete |
 
 Other plans include improving service automation, strengthening backup and recovery procedures, exploring additional self-hosted applications, and considering dedicated mini-PC hardware in the future. These are plans, not completed changes.
 
@@ -349,7 +401,7 @@ These repositories provide the next level of detail for each part of the journey
 | [Tailscale](https://github.com/eddycak37/Tailscale) | My private remote-access setup and learning notes. |
 | [Docker Media Server](https://github.com/eddycak37/Docker-Media-Server) | Detailed documentation for the current Docker environment and media services. |
 | [Nextcloud](https://github.com/eddycak37/Nextcloud) | Historical documentation for my earlier personal cloud project. |
-| [Mealie](https://github.com/eddycak37/Mealie) | The project for a future Mealie deployment; it is not part of the current stack. |
+| [Mealie](https://github.com/eddycak37/Mealie) | My Mealie project and deployment notes. |
 
 ### Official documentation
 
@@ -362,3 +414,5 @@ These repositories provide the next level of detail for each part of the journey
 ## Looking ahead
 
 My homelab is still an evolving learning environment. I continue to experiment, troubleshoot, simplify where needed, and document what I learn along the way. Thanks for exploring the project; the linked repositories are there if you want to follow a particular technology or see the detailed configuration.
+
+Documentation developed with assistance from ChatGPT. Infrastructure deployment, configuration and verification were performed as part of the homelab project.
